@@ -201,9 +201,17 @@ impl<Type, Description: BufferDescription> Drop for PoolEntry<Type, Description>
         if let Some(item) = self.item.take()
             && let Some(pool) = self.pool.upgrade()
         {
-            pool.lock()
-                .expect("Should not be able to lock recursively")
-                .push((item, self.description.clone()))
+            // AQW native patch: cap pooled entries. Upstream returns
+            // every dropped texture/buffer to the pool forever, so a
+            // long session loading many uniquely-sized item bitmaps
+            // (AQW Battleon) grows native memory without bound
+            // (measured +100-200 MB per map visit on Android).
+            let mut guard = pool
+                .lock()
+                .expect("Should not be able to lock recursively");
+            if guard.len() < 4 {
+                guard.push((item, self.description.clone()));
+            }
         }
     }
 }
