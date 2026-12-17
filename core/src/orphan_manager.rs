@@ -38,7 +38,19 @@ impl<'gc> OrphanManager<'gc> {
             .iter()
             .all(|d| !std::ptr::eq(d.as_ptr(), dobj.as_ptr()))
         {
-            self.orphans_mut().push(dobj.downgrade());
+            // AQW native patch: cap the orphan list. AQW's
+            // cache-and-kill pattern orphans display objects on
+            // every map change and they stay on this list ticking
+            // indefinitely; measured native memory grew 100-200 MB
+            // per crowded map visit and FPS collapsed to 3-7.
+            // Dropping the oldest half past the cap stops ticking
+            // stale orphans so they can be garbage collected.
+            const MAX_ORPHANS: usize = 1024;
+            let orphans = self.orphans_mut();
+            if orphans.len() >= MAX_ORPHANS {
+                orphans.drain(..MAX_ORPHANS / 2);
+            }
+            orphans.push(dobj.downgrade());
         }
     }
 
