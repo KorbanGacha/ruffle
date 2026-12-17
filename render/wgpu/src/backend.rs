@@ -83,6 +83,8 @@ pub struct WgpuRenderBackend<T: RenderTarget> {
     chunk_buffers: ChunkBuffers,
     active_frame: ActiveFrame,
     profiler: GpuProfiler,
+    // AQW native patch: frames since texture_pool was last reset.
+    frames_since_pool_reset: u32,
 }
 
 impl WgpuRenderBackend<SwapChainTarget> {
@@ -280,6 +282,7 @@ impl<T: RenderTarget> WgpuRenderBackend<T> {
             chunk_buffers,
             active_frame,
             profiler,
+            frames_since_pool_reset: 0,
         })
     }
 
@@ -670,6 +673,15 @@ impl<T: RenderTarget + 'static> RenderBackend for WgpuRenderBackend<T> {
         self.active_frame
             .submit_for_target(&self.descriptors, &self.target, frame_output);
         self.offscreen_texture_pool = TexturePool::new();
+        // AQW native patch: periodically drop pooled textures so a
+        // long session does not retain every bitmap-cache texture it
+        // ever allocated. Upstream only resets this pool on viewport
+        // resize.
+        self.frames_since_pool_reset += 1;
+        if self.frames_since_pool_reset >= 600 {
+            self.frames_since_pool_reset = 0;
+            self.texture_pool = TexturePool::new();
+        }
         self.profiler
             .end_frame()
             .expect("Frame should end successfully");
