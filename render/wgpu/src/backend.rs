@@ -682,6 +682,11 @@ impl<T: RenderTarget + 'static> RenderBackend for WgpuRenderBackend<T> {
             self.frames_since_pool_reset = 0;
             self.texture_pool = TexturePool::new();
         }
+        // AQW native patch: poll the device every frame so wgpu can
+        // reclaim dropped buffers/textures. Nothing in the Android
+        // shell polls the device, and measured native memory grew
+        // ~1 MB/s even idling in an empty AQW house at 30 FPS.
+        let _ = self.descriptors.device.poll(wgpu::PollType::Poll);
         self.profiler
             .end_frame()
             .expect("Frame should end successfully");
