@@ -45,7 +45,7 @@ impl<'gc> OrphanManager<'gc> {
             // per crowded map visit and FPS collapsed to 3-7.
             // Dropping the oldest half past the cap stops ticking
             // stale orphans so they can be garbage collected.
-            const MAX_ORPHANS: usize = 1024;
+            const MAX_ORPHANS: usize = 256;
             let orphans = self.orphans_mut();
             if orphans.len() >= MAX_ORPHANS {
                 orphans.drain(..MAX_ORPHANS / 2);
@@ -75,6 +75,12 @@ impl<'gc> OrphanManager<'gc> {
     /// that have been garbage collected, or are no longer orphans
     /// (they've since acquired a parent).
     pub fn cleanup_dead_orphans(&mut self, mc: &Mutation<'gc>) {
+        // AQW native patch: add artificial GC debt every frame so
+        // the player's collect_debt() runs a full collection cycle
+        // instead of debt-paced increments. Orphaned AQW objects
+        // otherwise linger for many frames, ticking and holding
+        // textures (measured +134 MB on one map change).
+        mc.metrics().adjust_debt(10_000_000.0);
         self.orphans_mut().retain(|d| {
             if let Some(dobj) = valid_orphan(*d, mc) {
                 // All clips that become orphaned (have their parent removed, or start out with no parent)
